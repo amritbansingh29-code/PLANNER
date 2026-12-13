@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daybook | Personal workspace</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#20392e;font:15px 'DM Sans',sans-serif}header,main,footer{max-width:1060px;margin:auto;padding:20px}header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #dce2d5}.brand,h1,h2,h3{font-family:Manrope,sans-serif}.brand{font-size:26px;font-weight:800;letter-spacing:-1px}.brand b{background:#254f3c;color:#dcf499;border-radius:10px;padding:2px 9px;margin-right:7px}button,input,select,textarea{font:inherit}button{background:#e8ede2;color:#254332;border:0;border-radius:9px;padding:9px 15px;cursor:pointer}button:hover{filter:brightness(.96)}button:disabled{opacity:.55;cursor:wait}.primary,nav .active{background:#254f3c;color:white}input,select,textarea{padding:10px;border:1px solid #cdd7c8;border-radius:8px;background:white;max-width:100%;min-width:0}.hero{background:#e4edce;padding:clamp(18px,4vw,40px);border-radius:19px;margin:8px 0 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}.hero svg{width:clamp(65px,16vw,140px);flex:none}h1{font-size:clamp(24px,4vw,42px);line-height:1.12;letter-spacing:-1.5px;margin:8px 0}.kicker{letter-spacing:2px;font-size:10px;font-weight:700}p{line-height:1.55}nav{gap:5px;margin-bottom:16px}nav button{background:transparent}.card,details{background:white;border:1px solid #dde4d8;padding:20px;border-radius:15px;margin-bottom:13px}h2,h3{margin:0 0 13px}label{display:grid;gap:5px;font-size:13px}.form{display:grid;gap:12px}textarea{min-height:105px}.record{padding:15px 0;border-bottom:1px solid #ebeee7}.record:last-child{border:0}.record strong,.body{overflow-wrap:anywhere}.body{white-space:pre-wrap}.muted,small{color:#637363}.tail{margin-left:auto}.notice{background:#fff4d6;padding:11px 15px;border-radius:10px}.dates{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.dates button{padding:9px 1px;min-height:40px}.dates .chosen{background:#254f3c;color:white}.time{font:800 52px Manrope;letter-spacing:-2px;font-variant-numeric:tabular-nums}dialog{width:min(460px,94vw);border:1px solid #cdd7c8;border-radius:16px;color:inherit;padding:23px}dialog::backdrop{background:#15251f66}summary{cursor:pointer;font-weight:700}pre{background:#f1f4ed;padding:14px;overflow:auto;font-size:12px}footer{font-size:13px}#message{position:sticky;bottom:10px;background:#213f30;color:#fff;padding:13px;border-radius:9px;z-index:3}#alert{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:#233f32;color:#fff;padding:12px 20px;border-radius:12px;z-index:10;max-width:95vw}button:focus-visible,summary:focus-visible{outline:3px solid #8fa65c} [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="brand"><b>d.</b>daybook</div><span id="status">Starting workspace…</span></header>
+<main>
+<section class="hero"><div><div class="kicker">PERSONAL WORKSPACE</div><h1>A place for your day.</h1><p>Plan the work. Keep the notes. See what got done.</p></div><svg viewBox="0 0 110 100" role="img" aria-label="Illustrated daily planner"><rect x="18" y="9" width="76" height="82" rx="9" fill="#a9bb90"/><rect x="11" y="5" width="76" height="82" rx="9" fill="#fffcf2"/><path d="M25 22h47M43 40h27M43 57h21M43 73h26" stroke="#b7c7a6" stroke-width="4" stroke-linecap="round"/><path d="m22 39 4 4 7-8m-11 21 4 4 7-8" stroke="#43744d" stroke-width="3" fill="none"/><circle cx="85" cy="76" r="17" fill="#284f3c"/><path d="M85 66v11l6 3" fill="none" stroke="#dff099" stroke-width="3"/></svg></section>
+<section id="account" class="card"></section>
+<section id="workspace" hidden>
+<nav id="tabs" aria-label="Workspace sections"></nav>
+<section id="panel" class="card"></section>
+</section>
+<details id="setup"><summary>Deployment & storage setup</summary>
+<p><strong>1. Create a Supabase project.</strong> In its SQL Editor, run this setup once. Each record belongs to one signed-in user. The database checks ownership on reads, inserts, edits and deletes.</p>
+<pre id="sql">create table public.daybook_items (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null default auth.uid()
+    references auth.users(id) on delete cascade,
+  kind text not null check
+    (kind in ('task','note','event','reminder','session')),
+  title text not null check
+    (char_length(trim(title)) between 1 and 200),
+  body text not null default '' check (char_length(body) &lt;= 30000),
+  due_at timestamptz,
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index daybook_owner_created
+  on public.daybook_items(owner,created_at,id);
+alter table public.daybook_items enable row level security;
+revoke all on public.daybook_items from anon, authenticated;
+grant select, insert, update, delete on public.daybook_items to authenticated;
+create policy daybook_private on public.daybook_items
+  for all to authenticated
+  using (owner = (select auth.uid()))
+  with check (owner = (select auth.uid()));</pre>
+<p><strong>2. Connect this file.</strong> Save the HTML as <code>index.html</code>. At the start of its application script, set <code>PROJECT_URL</code> and <code>PUBLIC_KEY</code> to your Supabase project URL and publishable key (or legacy anon key). Never paste a secret or service-role key into HTML. The public key identifies the project; the database policies above protect the records.</p>
+<p><strong>3. Deploy on Vercel.</strong> Put <code>index.html</code> at the root of a Git repository. Import that repository as a new Vercel project, select the <strong>Other</strong> framework preset, leave the build command empty and serve the repository root. Deploy and open the assigned HTTPS address. No server process is needed.</p>
+<p><strong>4. Enable sign-in.</strong> In Supabase Authentication, enable Email with email confirmation. Set the Site URL to the production Vercel URL and allow that exact URL with a trailing slash as a redirect. Sign up on the deployed site, confirm your email, then sign in.</p>
+<p><strong>5. Verify before relying on it.</strong> Create a note, sign in on another device, and refresh to confirm it appears. Sign in with a second test account and confirm that it cannot see the first account’s note. Export a backup before migrating old records. The earlier browser-only version is not uploaded automatically.</p>
+<p class="muted">Vercel serves the app; Supabase stores the records. Storage limits, backups and availability depend on your project plans. This app stores text records, not file attachments. The embedded preview cannot connect to your database; test cloud storage on the deployed site.</p>
+</details>
+</main>
+<footer>Daybook · Personal records · Dates and times are shown in your device’s timezone.</footer>
+<dialog id="editor"><h2 id="editTitle"></h2><form id="form" class="form"><label>Title<input id="title" maxlength="200" required></label><label id="whenLabel">Date and time<input id="when" type="datetime-local"></label><label>Details<textarea id="body" maxlength="30000"></textarea></label><div class="row"><button class="primary" id="submit">Save record</button><button type="button" onclick="editor.close()">Cancel</button></div><small id="editError" role="alert"></small></form></dialog>
+<div id="alert" role="status" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+const PROJECT_URL='', PUBLIC_KEY='';
+const $=s=>document.getElementById(s), editor=$('editor');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const day=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const inputTime=d=>day(d)+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+let db,user=null,items=[],tab='Tasks',selected=day(new Date()),month=new Date(new Date().getFullYear(),new Date().getMonth(),1),editing=null,epoch=0,loaded=false,seq=0,alertTimer,checking=false;
+let timer=null;
+const kinds={Tasks:'task',Notes:'note',Calendar:'event',Reminders:'reminder'};
+function msg(t){$('alert').textContent=t;$('alert').hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(()=>$('alert').hidden=true,7000)}
+function status(t){$('status').textContent=t}
+function account(){
+$('workspace').hidden=!user;
+if(user){$('account').innerHTML=`<div class="row"><strong>${esc(user.email)}</strong><button class="tail" onclick="refresh()">Refresh records</button><button onclick="backup()">Export JSON</button><button onclick="logout()">Sign out</button></div>`;return}
+$('account').innerHTML=`<h2>Open your private workspace</h2><form id="login" class="row"><label>Email<input type="email" name="email" required autocomplete="email"></label><label>Password<input type="password" name="password" required minlength="6" autocomplete="current-password"></label><button class="primary" value="login">Sign in</button><button value="signup">Create account</button></form><p class="muted" id="authInfo" role="status">Your records are tied to your account, not this device.</p>`;
+$('login').onsubmit=async e=>{e.preventDefault();const f=e.target,create=e.submitter?.value==='signup',v=Object.fromEntries(new FormData(f));try{for(const b of f.querySelectorAll('button'))b.disabled=true;const r=create?await db.auth.signUp({...v,options:{emailRedirectTo:location.origin+'/'}}):await db.auth.signInWithPassword(v);if(r.error)throw r.error;if(create&&!r.data.session)$('authInfo').textContent='Check your email for a confirmation link, then sign in.'}catch(err){if($('authInfo'))$('authInfo').textContent=err.message}finally{for(const b of f.querySelectorAll('button'))b.disabled=false}};
+}
+async function logout(){const {error}=await db.auth.signOut();if(error)msg(error.message)}
+function session(s){const u=s?.user||null;if(u?.id===user?.id&&u)return;epoch++;user=u;items=[];loaded=false;timer=null;if(editor.open)editor.close();account();status(user?'Loading private records…':'Signed out');if(user){try{timer=JSON.parse(localStorage.getItem('daybook.timer.'+user.id))}catch{}render();refresh()}}
+async function refresh(){if(!user)return;const generation=epoch,token=++seq,rows=[];try{for(let start=0;;start+=250){const {data,error}=await db.from('daybook_items').select('*').eq('owner',user.id).order('created_at',{ascending:false}).order('id').range(start,start+249);if(error)throw error;if(epoch!==generation||token!==seq)return;rows.push(...data);if(data.length<250)break}items=rows;loaded=true;status('Cloud records loaded');render()}catch(e){if(epoch===generation&&token===seq){status('Could not sync · retry Refresh');msg(e.message)}}}
+function backup(){if(!loaded)return msg('Refresh successfully before exporting.');const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify({version:2,records:items},null,2)],{type:'application/json'}));a.href=url;a.download='daybook-'+day(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+function changeTab(t){tab=t;render()}
+function render(){if(!user)return;$('tabs').innerHTML=['Tasks','Calendar','Notes','Reminders','Timer','History'].map(t=>`<button class="${t===tab?'active':''}" onclick="changeTab('${t}')">${t}</button>`).join('');
+const p=$('panel');if(!loaded){p.innerHTML='<p>Waiting for cloud records. If loading fails, check your connection and choose Refresh records.</p>';return}
+if(tab==='Timer'){p.innerHTML=`<div class="kicker">FOCUS SESSION</div><h2>One task at a time.</h2><div id="clock" class="time"></div><div class="row"><label>Minutes<input id="minutes" type="number" min="1" max="180" value="${timer?.minutes||25}" ${timer?'disabled':''}></label><button class="primary" onclick="controlTimer()">${timer?.end?'Pause':timer?'Resume':'Start'}</button><button onclick="resetTimer()">Reset</button></div><p class="muted">The running timer stays on this device. Finished sessions are saved to your cloud history.</p>`;paint();return}
+const kind=kinds[tab];p.innerHTML=`<div class="row"><h2>${tab==='History'?'Work history':tab}</h2>${kind?`<button class="primary tail" onclick="edit('${kind}')">+ New ${kind}</button>`:''}</div>`;
+if(tab==='Calendar'){calendar(p);return}
+if(tab==='Reminders')p.insertAdjacentHTML('beforeend','<p class="notice">Keep this workspace open for in-app alerts. Missed reminders appear when you next open it. The app cannot send alerts while closed.</p>');
+let list=tab==='History'?items.filter(x=>x.kind==='session'||x.kind==='task'&&x.done):items.filter(x=>x.kind===kind);
+if(tab==='Tasks'||tab==='Reminders')list.sort((a,b)=>Number(a.done)-Number(b.done)||(a.due_at||'z').localeCompare(b.due_at||'z'));
+p.insertAdjacentHTML('beforeend',records(list));
+}
+function records(list){return list.length?list.map(x=>`<article class="record"><div class="row"><strong>${esc(x.title)}</strong><small>${esc(x.kind)}${x.done?' · '+(x.kind==='reminder'?'alert shown':'completed'):''}</small></div>${x.due_at?`<small>${esc(new Date(x.due_at).toLocaleString())}</small>`:''}${x.body?`<p class="body">${esc(x.body)}</p>`:''}<div class="row">${x.kind==='task'?`<button onclick="toggleDone('${x.id}')">${x.done?'Reopen':'Mark done'}</button>`:''}${x.kind!=='session'?`<button onclick="edit('${x.kind}','${x.id}')">Edit</button>`:''}<button onclick="del('${x.id}')">Delete</button></div></article>`).join(''):'<p class="muted">No records here yet.</p>'}
+function calendar(p){const y=month.getFullYear(),m=month.getMonth(),last=new Date(y,m+1,0).getDate(),dated=items.filter(x=>x.due_at),dates=new Set(dated.map(x=>day(new Date(x.due_at))));
+p.insertAdjacentHTML('beforeend',`<div class="row"><button aria-label="Previous month" onclick="shift(-1)">‹</button><strong>${month.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</strong><button aria-label="Next month" onclick="shift(1)">›</button></div><div class="dates">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(month.getDay())}${Array.from({length:last},(_,i)=>{const d=day(new Date(y,m,i+1));return `<button class="${d===selected?'chosen':''}" onclick="selected='${d}';render()" aria-label="${d}${dates.has(d)?', has records':''}">${i+1}${dates.has(d)?' •':''}</button>`}).join('')}</div><p><b>${new Date(selected+'T12:00').toLocaleDateString(undefined,{dateStyle:'full'})}</b></p>${records(dated.filter(x=>day(new Date(x.due_at))===selected).sort((a,b)=>a.due_at.localeCompare(b.due_at)))}`)}
+function shift(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
+function edit(kind,id){const x=items.find(r=>r.id===id);editing={kind,id};$('editTitle').textContent=(id?'Edit ':'New ')+kind;$('title').value=x?.title||'';$('body').value=x?.body||'';$('whenLabel').hidden=kind==='note';$('when').required=['event','reminder'].includes(kind);$('when').value=x?.due_at?inputTime(new Date(x.due_at)):kind==='event'?selected+'T09:00':kind==='reminder'?inputTime(new Date(Date.now()+3600000)):'';$('editError').textContent='';editor.showModal()}
+$('form').onsubmit=async e=>{e.preventDefault();const {kind,id}=editing,title=$('title').value.trim();if(!title)return $('editError').textContent='Enter a title.';const due_at=kind!=='note'&&$('when').value?new Date($('when').value).toISOString():null;if(kind==='reminder'&&Date.parse(due_at)<=Date.now())return $('editError').textContent='Choose a future reminder time.';const row={kind,title,body:$('body').value,due_at};if(kind==='reminder')row.done=false;$('submit').disabled=true;try{const q=db.from('daybook_items');const r=id?await q.update(row).eq('id',id).select('id').single():await q.insert(row).select('id').single();if(r.error)throw r.error;editor.close();await refresh()}catch(err){$('editError').textContent='Not saved: '+err.message}finally{$('submit').disabled=false}};
+async function toggleDone(id){const x=items.find(r=>r.id===id);if(!x)return;const {error}=await db.from('daybook_items').update({done:!x.done}).eq('id',id).select('id').single();if(error)return msg(error.message);refresh()}
+async function del(id){if(!confirm('Delete this cloud record on all devices?'))return;const {error}=await db.from('daybook_items').delete().eq('id',id);if(error)return msg(error.message);refresh()}
+function persist(){try{localStorage.setItem('daybook.timer.'+user.id,JSON.stringify(timer))}catch{msg('Timer cannot be restored after closing this tab.')}}
+function controlTimer(){if(timer?.end&&timer.end<=Date.now())return msg('Saving your finished session.');if(!timer){const n=Number($('minutes').value);if(!Number.isInteger(n)||n<1||n>180)return msg('Choose 1 to 180 minutes.');timer={id:crypto.randomUUID(),minutes:n,left:n*60000,end:Date.now()+n*60000}}else if(timer.end){timer.left=Math.max(0,timer.end-Date.now());timer.end=null}else timer.end=Date.now()+timer.left;persist();render()}
+function resetTimer(){if(timer&&!confirm('Discard this timer?'))return;timer=null;persist();render()}
+function paint(){if(!$('clock'))return;const ms=timer?(timer.end?timer.end-Date.now():timer.left):Number($('minutes')?.value||25)*60000,s=Math.max(0,Math.ceil(ms/1000));$('clock').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`}
+let nextCheck=0;
+setInterval(async()=>{paint();if(!user||!loaded||checking||Date.now()<nextCheck)return;const expired=timer?.end&&timer.end<=Date.now(),due=items.filter(x=>x.kind==='reminder'&&!x.done&&Date.parse(x.due_at)<=Date.now());if(!expired&&!due.length)return;checking=true;const g=epoch;try{if(expired){const t=timer;const {error}=await db.from('daybook_items').upsert({id:t.id,kind:'session',title:t.minutes+' minutes of focus',created_at:new Date(t.end).toISOString()},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;if(g!==epoch)return;timer=null;persist();msg('Focus session saved. Take a break.')}
+if(due.length){const {data,error}=await db.from('daybook_items').update({done:true}).in('id',due.map(x=>x.id)).eq('done',false).select('title');if(error)throw error;if(g!==epoch)return;if(data.length)msg('Reminder: '+data.map(x=>x.title).join('; '))}
+await refresh()}catch(e){nextCheck=Date.now()+30000;msg('Cloud update failed. Retrying in 30 seconds.')}finally{checking=false}},1000);
+window.addEventListener('focus',()=>{if(user)refresh()});
+if(!PROJECT_URL||!PUBLIC_KEY){status('Setup required');$('account').innerHTML='<h2>Connect your private storage</h2><p>This workspace is ready to configure, but is not connected to a database yet. Follow the deployment steps below to enable accounts and cloud records.</p>';$('setup').open=true}
+else{try{db=supabase.createClient(PROJECT_URL,PUBLIC_KEY);db.auth.onAuthStateChange((_,s)=>setTimeout(()=>session(s),0))}catch(e){status('Connection unavailable');$('account').textContent='Check the project URL, public key and network connection.';$('setup').open=true}}
+</script>
+</body>
+</html>
